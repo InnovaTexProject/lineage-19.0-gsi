@@ -71,10 +71,15 @@ jobs:
         run: |
           mkdir -p "$HOME/lineage-19"
           cd "$HOME/lineage-19"
-          repo init -u https://github.com/LineageOS/android.git -b lineage-19.0 --partial-clone --clone-filter=blob:limit=10M --git-lfs
+          repo init -u https://github.com/LineageOS/android.git -b lineage-19.0 --depth=1 --partial-clone --clone-filter=blob:limit=10M --git-lfs
           git clone --depth=1 https://github.com/AndyCGYan/lineage_build_unified -b lineage-19.0
           git clone --depth=1 https://github.com/AndyCGYan/lineage_patches_unified -b lineage-19.0
           git clone --depth=1 https://github.com/AndyCGYan/treble_experimentations "$HOME/treble_experimentations"
+
+          # Free disk space after patches are applied: the build does not need
+          # git/repo metadata (gettop and version.mk do not use it).
+          sed -i 's|^finalize_${MODE}$|finalize_${MODE}\nrm -rf .repo\nfind . -name .git -prune -exec rm -rf {} +\ndf -h|' lineage_build_unified/buildbot_unified.sh
+          grep -n "rm -rf .repo" lineage_build_unified/buildbot_unified.sh
 
       - name: Build GSI
         env:
