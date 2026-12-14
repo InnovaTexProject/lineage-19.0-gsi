@@ -78,7 +78,7 @@ jobs:
 
           # Free disk space after patches are applied: the build does not need
           # git/repo metadata (gettop and version.mk do not use it).
-          sed -i 's|^finalize_${MODE}$|finalize_${MODE}\nrm -rf .repo\nfind . -name .git -prune -exec rm -rf {} +\ndf -h|' lineage_build_unified/buildbot_unified.sh
+          sed -i 's|^    finalize_${MODE}$|    finalize_${MODE}\nrm -rf .repo\nfind . -name .git -prune -exec rm -rf {} +\ndf -h|' lineage_build_unified/buildbot_unified.sh
           grep -n "rm -rf .repo" lineage_build_unified/buildbot_unified.sh
 
       - name: Build GSI
