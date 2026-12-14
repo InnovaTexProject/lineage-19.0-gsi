@@ -1,0 +1,103 @@
+name: Build LineageOS 19.0 GSI
+
+on:
+  workflow_dispatch:
+    inputs:
+      target:
+        description: "GSI target (64B = arm64 A/B vanilla)"
+        required: true
+        default: "64B"
+        type: choice
+        options:
+          - 64B
+          - 64BG
+          - A64B
+          - A64BG
+
+concurrency:
+  group: lineage-19-gsi
+  cancel-in-progress: false
+
+jobs:
+  build:
+    name: LineageOS 19.0 GSI (${{ inputs.target }})
+    runs-on: ubuntu-22.04
+    timeout-minutes: 350
+    permissions:
+      contents: read
+
+    steps:
+      - name: Show disk space
+        run: df -h
+
+      - name: Free disk space
+        uses: jlumbroso/free-disk-space@main
+        with:
+          tool-cache: true
+          android: true
+          dotnet: true
+          haskell: true
+          large-packages: true
+          docker-images: true
+          swap-storage: true
+
+      - name: Show disk space after cleanup
+        run: df -h
+
+      - name: Install dependencies
+        run: |
+          sudo dpkg --add-architecture i386
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            bc bison build-essential ccache curl flex g++-multilib gcc-multilib \
+            git git-lfs gnupg gperf imagemagick lib32ncurses-dev lib32readline-dev \
+            lib32z1-dev libelf-dev liblz4-tool libncurses5 libncurses5-dev \
+            libsdl1.2-dev libssl-dev libxml2 libxml2-utils lzop openjdk-11-jdk \
+            pngcrush rsync schedtool squashfs-tools xsltproc zip zlib1g-dev
+
+      - name: Set up environment
+        run: |
+          mkdir -p "$HOME/bin"
+          curl -s https://storage.googleapis.com/git-repo-downloads/repo > "$HOME/bin/repo"
+          chmod +x "$HOME/bin/repo"
+          echo "$HOME/bin" >> "$GITHUB_PATH"
+          git config --global user.name "github-actions"
+          git config --global user.email "github-actions@users.noreply.github.com"
+          git config --global color.ui false
+          git lfs install --skip-repo
+          echo "JAVA_HOME=/usr/lib/jvm/java-11-openjdk-amd64" >> "$GITHUB_ENV"
+
+      - name: Init LineageOS 19.0 workspace
+        run: |
+          mkdir -p "$HOME/lineage-19"
+          cd "$HOME/lineage-19"
+          repo init -u https://github.com/LineageOS/android.git -b lineage-19.0 --partial-clone --clone-filter=blob:limit=10M --git-lfs
+          git clone --depth=1 https://github.com/AndyCGYan/lineage_build_unified -b lineage-19.0
+          git clone --depth=1 https://github.com/AndyCGYan/lineage_patches_unified -b lineage-19.0
+          git clone --depth=1 https://github.com/AndyCGYan/treble_experimentations "$HOME/treble_experimentations"
+
+      - name: Build GSI
+        env:
+          TARGET: ${{ inputs.target }}
+        run: |
+          cd "$HOME/lineage-19"
+          bash lineage_build_unified/buildbot_unified.sh treble "$TARGET"
+
+      - name: Collect output
+        if: always()
+        run: |
+          mkdir -p out
+          for f in "$HOME"/build-output/*.img; do
+            [ -e "$f" ] || continue
+            xz -T0 -6 -c "$f" > "out/$(basename "$f").xz"
+          done
+          ls -lh out || true
+
+      - name: Upload GSI
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: lineage-19.0-gsi-${{ inputs.target }}
+          path: out/*.xz
+          if-no-files-found: warn
+          compression-level: 0
