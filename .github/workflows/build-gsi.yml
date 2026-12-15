@@ -128,6 +128,28 @@ jobs:
           sudo fallocate -l 8G /swapfile && sudo chmod 600 /swapfile && sudo mkswap /swapfile && sudo swapon /swapfile || true
           free -h
           df -h .
+          # Batasi ccache supaya tidak ikut menghabiskan disk (run4 mati di 53% diduga disk penuh)
+          export CCACHE_MAXSIZE=3G
+          # Background disk pruner: saat ruang < 15GB, buang intermediates yang bisa
+          # di-build ulang ninja (out/soong/.intermediates + obj produk) dan trim ccache.
+          # Ninja akan me-restat dan me-rebuild file yang hilang; jauh lebih aman daripada mati disk penuh.
+          (
+            while true; do
+              sleep 600
+              FREE_KB=$(df --output=avail -k . | tail -1)
+              echo "[PRUNE] free=${FREE_KB}KB $(date -Is)"
+              if [ "$FREE_KB" -lt 15728640 ]; then
+                echo "[PRUNE] disk menipis, buang intermediates dan trim ccache..."
+                rm -rf out/soong/.intermediates
+                rm -rf out/target/product/phhgsi_arm64_ab/obj
+                ccache --max-size=2G >/dev/null 2>&1 || true
+                sync
+                df -h .
+              fi
+            done
+          ) &
+          PRUNE_PID=$!
+          echo "[PRUNE] background pruner pid=$PRUNE_PID"
           for attempt in 1 2 3; do
             echo "=== GSI build attempt $attempt ==="
             if bash lineage_build_unified/buildbot_unified.sh treble "$TARGET"; then
@@ -143,6 +165,7 @@ jobs:
               exit 1
             fi
           done
+          kill $PRUNE_PID 2>/dev/null || true
 
       - name: Collect output
         if: always()
