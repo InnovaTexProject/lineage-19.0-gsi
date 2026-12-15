@@ -118,7 +118,16 @@ jobs:
         env:
           TARGET: ${{ inputs.target }}
         run: |
+          set -o pipefail
           cd "$HOME/lineage-19"
+          # Anti-OOM: soong bootstrap (Go) di runner 16GB mati signal:killed
+          # di 99% tanpa ini (terbukti di run 49476101675).
+          export GOMAXPROCS=2
+          export MAKEFLAGS=-j2
+          export TARGET_BUILD_JAVA_OPTIMIZATION_LEVEL=2
+          sudo fallocate -l 8G /swapfile && sudo chmod 600 /swapfile && sudo mkswap /swapfile && sudo swapon /swapfile || true
+          free -h
+          df -h .
           bash lineage_build_unified/buildbot_unified.sh treble "$TARGET"
 
       - name: Collect output
