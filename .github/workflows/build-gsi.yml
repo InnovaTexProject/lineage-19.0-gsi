@@ -129,20 +129,19 @@ jobs:
           free -h
           df -h .
           # Batasi ccache supaya tidak ikut menghabiskan disk (run4 mati di 53% diduga disk penuh)
-          export CCACHE_MAXSIZE=3G
-          # Background disk pruner: saat ruang < 15GB, buang intermediates yang bisa
-          # di-build ulang ninja (out/soong/.intermediates + obj produk) dan trim ccache.
-          # Ninja akan me-restat dan me-rebuild file yang hilang; jauh lebih aman daripada mati disk penuh.
+          export CCACHE_MAXSIZE=1G
+          # Background disk pruner: HANYA trim ccache saat ruang < 12GB.
+          # Run5 membuktikan menghapus intermediates/obj saat build berjalan membuat
+          # ninja FAILED karena file yang sedang ditulis hilang. Prune berat hanya
+          # boleh di antara attempt (build sudah berhenti), lihat loop attempt.
           (
             while true; do
               sleep 600
               FREE_KB=$(df --output=avail -k . | tail -1)
               echo "[PRUNE] free=${FREE_KB}KB $(date -Is)"
-              if [ "$FREE_KB" -lt 15728640 ]; then
-                echo "[PRUNE] disk menipis, buang intermediates dan trim ccache..."
-                rm -rf out/soong/.intermediates
-                rm -rf out/target/product/phhgsi_arm64_ab/obj
-                ccache --max-size=2G >/dev/null 2>&1 || true
+              if [ "$FREE_KB" -lt 12582912 ]; then
+                echo "[PRUNE] disk menipis, trim ccache saja (file build tidak disentuh)..."
+                ccache --max-size=1G >/dev/null 2>&1 || true
                 sync
                 df -h .
               fi
@@ -160,6 +159,9 @@ jobs:
             df -h .
             rm -rf out/soong/.intermediates
             rm -rf out/target/product/phhgsi_arm64_ab/obj
+            rm -rf out/target/product/phhgsi_arm64_ab/symbols
+            ccache --clear >/dev/null 2>&1 || true
+            df -h .
             if [ "$attempt" = "3" ]; then
               echo "[FAIL] habis attempt"
               exit 1
