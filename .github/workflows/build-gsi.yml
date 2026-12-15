@@ -128,7 +128,21 @@ jobs:
           sudo fallocate -l 8G /swapfile && sudo chmod 600 /swapfile && sudo mkswap /swapfile && sudo swapon /swapfile || true
           free -h
           df -h .
-          bash lineage_build_unified/buildbot_unified.sh treble "$TARGET"
+          for attempt in 1 2 3; do
+            echo "=== GSI build attempt $attempt ==="
+            if bash lineage_build_unified/buildbot_unified.sh treble "$TARGET"; then
+              echo "[OK] GSI build sukses attempt $attempt"
+              break
+            fi
+            echo "[DISK] attempt $attempt gagal, prune intermediates..."
+            df -h .
+            rm -rf out/soong/.intermediates
+            rm -rf out/target/product/phhgsi_arm64_ab/obj
+            if [ "$attempt" = "3" ]; then
+              echo "[FAIL] habis attempt"
+              exit 1
+            fi
+          done
 
       - name: Collect output
         if: always()
